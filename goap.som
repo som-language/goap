@@ -1,0 +1,8 @@
+//! Goal-oriented action planning, as small parts that don't know of each other's game:
+//!
+//! - `Facts`: what is so, as numbers by `Fact` (named by a `Vocabulary`). `Cond` says what has to hold, `Effect` what changes.
+//! - `Action` and `Goal`: plain data. An action has conditions, effects and a cost; a goal has what it wants, when it's worth wanting and how much.
+//! - `Planner`: A* from the facts now to a goal, the cheapest list of actions (`Plan`), with a cost that can depend on the situation.
+//! - `Agent`: holds facts and goals, keeps a plan, and tells the game which action is next. The game runs it and reports `Status`.
+//!
+//! It uses nothing but the standard library, so an agent can be a component in an ECS world, a field of a struct, or a line in a test; the planner alone is a function of facts, goal and actions.

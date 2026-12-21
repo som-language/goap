@@ -1,0 +1,212 @@
+//! The planner: from what is so now to a goal, the cheapest list of actions, found by A* over the states the actions lead to.
+
+/// What the planner needs to know of how much to search.
+@Copy
+pub struct Limits {
+    /// States looked at before giving up. A goal that can't be reached would otherwise search everything that can.
+    pub expansions: usize
+    /// The most actions in a plan.
+    pub depth: usize
+}
+
+impl Limits {
+    pub fn standard() -> Limits = Limits { expansions: 2000, depth: 16 }
+}
+
+/// A list of actions, in order, found for a start and a goal. Each is a position in the actions the planner was given, so a plan goes stale when that list changes.
+pub struct Plan {
+    pub steps: List<usize>
+    /// What the steps cost together.
+    pub cost: f32
+}
+
+impl Plan {
+    pub prop len: usize = .steps.len
+
+    /// The position in the actions of the `i`th step.
+    pub fn step(&self, i: usize) -> usize? {
+        let s = .steps.get(i)?
+        *s
+    }
+}
+
+/// Where the search has been: a state, how it was reached, and what that cost.
+struct Node {
+    facts: Facts
+    parent: usize?
+    action: usize
+    cost: f32
+    depth: usize
+}
+
+/// A place in the open list: which node, and what it is expected to cost in all.
+@Copy
+struct Entry {
+    total: f32
+    node: usize
+}
+
+/// A binary heap of `Entry`s, the cheapest first.
+struct Heap {
+    items: List<Entry>
+}
+
+impl Heap {
+    fn new() -> Heap = Heap { items: List::empty() }
+
+    fn push(&mut self, entry: Entry) {
+        .items.push(entry)
+        let mut at = .items.len - 1
+        while at > 0 {
+            let up = (at - 1) / 2
+            let a = .items.get(at) else break
+            let b = .items.get(up) else break
+            if a.total >= b.total { break }
+            .items.swap(at, up)
+            at = up
+        }
+    }
+
+    fn pop(&mut self) -> Entry? {
+        if .items.len == 0 { return none }
+        let last = .items.len - 1
+        .items.swap(0, last)
+        let top = .items.pop()?
+        let mut at = 0
+        loop {
+            let left = at * 2 + 1
+            let right = left + 1
+            let mut least = at
+            let mut best = (.items.get(at) else break).total
+            if left < .items.len {
+                let l = (.items.get(left) else break).total
+                if l < best { least = left; best = l }
+            }
+            if right < .items.len {
+                let r = (.items.get(right) else break).total
+                if r < best { least = right }
+            }
+            break if least == at
+            if at < .items.len && least < .items.len { .items.swap(at, least) }
+            at = least
+        }
+        top
+    }
+}
+
+/// What it cost the last time a plan was looked for, for showing in a debug screen.
+@Copy
+pub struct Stats {
+    /// States the search took off the open list.
+    pub expanded: usize
+    /// States it put on it.
+    pub generated: usize
+}
+
+/// Finds plans. Holds no world and no actions: it is given both each time, so one planner can serve any number of agents.
+pub struct Planner {
+    pub limits: Limits
+    /// What the last search did.
+    pub stats: Stats
+}
+
+impl Planner {
+    pub fn new() -> Planner = Planner { limits: Limits::standard(), stats: Stats { expanded: 0, generated: 0 } }
+
+    pub fn with_limits(limits: Limits) -> Planner = Planner { limits, stats: Stats { expanded: 0, generated: 0 } }
+
+    /// The cheapest plan from `start` that leaves `goal` reached, `none` if there isn't one within the limits. An empty plan means it already is.
+    pub fn plan(&mut self, start: &Facts, goal: &Goal, actions: &[Action]) -> Plan? =
+    .plan_with(start, goal, actions, (i, a, facts) => a.cost)
+
+    /// As `plan`, with a cost worked out from the situation rather than the action's own: `cost(position, action, facts)` is what running `action` in `facts` costs, such as a distance. A negative cost forbids the action there. It should stay at or above `Action::cost`, which the search leans on to know where to look first; below that a plan is still right, only maybe not the cheapest.
+    pub fn plan_with<C: fn(usize, &Action, &Facts) -> f32>(
+        &mut self
+        start: &Facts
+        goal: &Goal
+        actions: &[Action]
+        cost: C
+    ) -> Plan? {
+        .stats = Stats { expanded: 0, generated: 0 }
+
+        // What the search expects to still cost: each action can put right at most as many conditions as it has effects, and costs at least the cheapest.
+        let mut cheapest = 0.0
+        let mut most = 1
+        for i in 0..actions.len {
+            let a = actions.get_ref(i) else continue
+            if i == 0 || a.cost < cheapest { cheapest = a.cost }
+            if a.effects.len > most { most = a.effects.len }
+        }
+
+        let mut nodes: List<Node> = List::empty()
+        let mut open = Heap::new()
+        let mut best: Map<Facts, f32> = Map::empty()
+
+        nodes.push(Node { facts: start.copied(), parent: none, action: 0, cost: 0.0, depth: 0 })
+        best.insert(start.copied(), 0.0)
+        let first = goal.unmet(start)
+        open.push(Entry { total: estimate(first, most, cheapest), node: 0 })
+        .stats.generated += 1
+
+        while true {
+            let entry = open.pop() else return none
+            let node = nodes.get(entry.node) else return none
+            let facts = node.facts.copied()
+            let spent = node.cost
+            let depth = node.depth
+
+            // A cheaper way here was found after this entry was queued.
+            let known = best.get(&facts) else continue
+            if spent > *known { continue }
+
+            if goal.reached(&facts) { return build(&nodes, entry.node) }
+
+            .stats.expanded += 1
+            if .stats.expanded > .limits.expansions { return none }
+            if depth >= .limits.depth { continue }
+
+            for i in 0..actions.len {
+                let action = actions.get_ref(i) else continue
+                if !action.applicable(&facts) { continue }
+                let price = cost(i, action, &facts)
+                if price < 0.0 { continue }
+                let next = action.result(&facts)
+                if next == facts { continue }
+                let total = spent + price
+                let seen = best.get(&next)
+                if seen { if *seen <= total { continue } }
+                let left = goal.unmet(&next)
+                best.insert(next.copied(), total)
+                nodes.push(Node { facts: next, parent: entry.node, action: i, cost: total, depth: depth + 1 })
+                open.push(Entry { total: total + estimate(left, most, cheapest), node: nodes.len - 1 })
+                .stats.generated += 1
+            }
+        }
+        none
+    }
+}
+
+/// A lower bound on what is left to pay: the conditions still unmet, `most` of which an action can fix, each action costing at least `cheapest`.
+fn estimate(unmet: usize, most: usize, cheapest: f32) -> f32 {
+    if unmet == 0 || most == 0 { return 0.0 }
+    (unmet as f32 / most as f32).ceil() * cheapest
+}
+
+/// The actions leading to `last`, from the start.
+fn build(nodes: &List<Node>, last: usize) -> Plan? {
+    let mut steps: List<usize> = List::empty()
+    let mut at = last
+    let total = (nodes.get(last)?).cost
+    loop {
+        let node = nodes.get(at)?
+        let parent = node.parent else break
+        steps.push(node.action)
+        at = parent
+    }
+    let mut ordered: List<usize> = List::empty()
+    while steps.len > 0 {
+        let s = steps.pop()?
+        ordered.push(s)
+    }
+    Plan { steps: ordered, cost: total }
+}

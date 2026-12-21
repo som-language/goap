@@ -1,0 +1,4 @@
+Package {
+    name: "goap"
+    about: "Goal-oriented action planning: facts, actions as data, an A* planner and an agent that follows its plans"
+}

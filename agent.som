@@ -1,0 +1,192 @@
+//! An agent that wants things and follows plans for them, one action at a time. It never runs an action itself: it says which one is next (`current`), the game carries it out and says how it went (`report`), and the agent plans again whenever the plan stops making sense.
+//!
+//! ```
+//! let mut agent = Agent::new()
+//! agent.goals.push(Goal::named("warm").wants(Cond::on(WARM)))
+//! loop {
+//!     agent.think(actions.as_slice(), dt)
+//!     let next = agent.current() else continue      // nothing to do
+//!     let status = run(next)                         // the game's: Running, Done or Failed
+//!     agent.report(actions.as_slice(), status)
+//! }
+//! ```
+
+/// How the action the agent asked for is going.
+@Copy @Eq
+pub enum Status {
+    /// Not finished: keep going, ask again next frame.
+    Running
+    /// Finished, and did what it said.
+    Done
+    /// Couldn't be done (the way was blocked, the target is gone). The agent leaves that action out of its plans for a while and plans again.
+    Failed
+}
+
+/// An action that failed, and until when to leave it out.
+struct Grudge {
+    action: usize
+    until: f32
+}
+
+pub struct Agent {
+    /// What the agent believes is so. The game writes what it senses here (`facts.set(HUNGER, 7)`); a finished action's own effects are added by `report`.
+    pub facts: Facts
+    pub goals: List<Goal>
+    pub planner: Planner
+    /// Seconds between looks for something better to do: after a search found nothing, and while following a plan, to see whether a more wanted goal has become possible.
+    pub review: f32
+    /// Seconds an action that failed is left out of plans.
+    pub grudge: f32
+    /// Whether `report(Done)` puts the finished action's effects into `facts`. Turn off where the game senses everything itself.
+    pub assume: bool
+    /// Seconds the agent has been thinking for.
+    clock: f32
+    next_search: f32
+    /// The goal being followed, as its place in `goals`.
+    pursuing: usize?
+    /// The plan: positions in the actions, and which is next.
+    steps: List<usize>
+    step: usize
+    grudges: List<Grudge>
+}
+
+impl Agent {
+    pub fn new() -> Agent = Agent {
+        facts: Facts::new()
+        goals: List::empty()
+        planner: Planner::new()
+        review: 0.5
+        grudge: 5.0
+        assume: true
+        clock: 0.0
+        next_search: 0.0
+        pursuing: none
+        steps: List::empty()
+        step: 0
+        grudges: List::empty()
+    }
+
+    /// The goal being followed, if there is one.
+    pub fn goal(&self) -> &Goal? {
+        let at = .pursuing?
+        .goals.get(at)
+    }
+
+    /// The position, in the actions, of what to do now: `none` when there is nothing to do.
+    pub fn current(&self) -> usize? {
+        if .pursuing == none { return none }
+        let s = .steps.get(.step)?
+        *s
+    }
+
+    /// The positions of the actions still to do, the current one first.
+    pub fn remaining(&self) -> &[usize] {
+        let all = .steps.as_slice()
+        all.slice(.step..all.len) else all
+    }
+
+    /// Forgets the plan, and looks for a new one on the next `think`: for when the world changed in a way the agent can't tell from its facts.
+    pub fn replan(&mut self) {
+        .drop_plan()
+        .next_search = .clock
+    }
+
+    fn drop_plan(&mut self) {
+        .pursuing = none
+        .steps.clear()
+        .step = 0
+    }
+
+    /// Call every frame (or as often as the agent should react). Keeps the plan while it still makes sense, drops it when it doesn't, and looks for a better one every `review` seconds.
+    pub fn think(&mut self, actions: &[Action], dt: f32) {
+        .clock += dt
+        .grudges.retain(g => g.until > .clock)
+
+        if .pursuing != none && !.plan_holds(actions) {
+            .drop_plan()
+            .next_search = .clock
+        }
+        if .clock < .next_search { return }
+        .next_search = .clock + .review
+        .search(actions)
+    }
+
+    /// Whether the plan still leads somewhere: its goal is wanted and not reached, and the next step can run.
+    fn plan_holds(&self, actions: &[Action]) -> bool {
+        let goal = .goal() else return false
+        if goal.reached(&.facts) || !goal.relevant(&.facts) { return false }
+        let next = .current() else return false
+        let action = actions.get_ref(next) else return false
+        action.applicable(&.facts)
+    }
+
+    /// Plans for the most wanted goal that can be reached, looking only at ones more wanted than what is being followed.
+    fn search(&mut self, actions: &[Action]) {
+        let mut floor = 0.0
+        let mut bar = false
+        let followed = .pursuing
+        if followed {
+            let g = .goals.get(followed)
+            if g { floor = g.priority; bar = true }
+        }
+
+        // The goals worth trying, most wanted first.
+        let mut order: List<usize> = List::empty()
+        for i in 0..self.goals.len {
+            let g = .goals.get(i) else continue
+            if g.reached(&.facts) || !g.relevant(&.facts) { continue }
+            if bar && g.priority <= floor { continue }
+            let mut at = order.len
+            while at > 0 {
+                let before = order.get(at - 1) else break
+                let other = .goals.get(*before) else break
+                if other.priority >= g.priority { break }
+                at -= 1
+            }
+            order.insert(at, i)
+        }
+
+        let mut banned: List<usize> = List::empty()
+        for g in .grudges.as_slice() { banned.push(g.action) }
+
+        for i in order.as_slice() {
+            let goal = .goals.get(i) else continue
+            let found = .planner.plan_with(&.facts, goal, actions, (n, a, f) => {
+                for b in banned.as_slice() { if b == n { return -1.0 } }
+                a.cost
+            })
+            let plan = found else continue
+            if plan.len == 0 { continue }
+            .steps = plan.steps
+            .step = 0
+            .pursuing = i
+            return
+        }
+    }
+
+    /// Says how the current action is going. `Done` moves on to the next (and puts its effects in `facts`), `Failed` gives the plan up and keeps the action out of the next ones for `grudge` seconds.
+    pub fn report(&mut self, actions: &[Action], status: Status) {
+        let now = .current() else return
+        match status {
+            Running => {}
+            Done => {
+                if .assume {
+                    let action = actions.get_ref(now)
+                    if action {
+                        for e in action.effects.as_slice() { e.apply(&mut .facts) }
+                    }
+                }
+                .step += 1
+                if .step >= .steps.len {
+                    .drop_plan()
+                    .next_search = .clock
+                }
+            }
+            Failed => {
+                .grudges.push(Grudge { action: now, until: .clock + .grudge })
+                .drop_plan()
+                .next_search = .clock
+            }
+        }
+    }
+}

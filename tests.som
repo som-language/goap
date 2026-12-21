@@ -1,0 +1,278 @@
+// `som test packages/goap` runs these.
+
+/// A small world to plan in: get an axe, chop wood, light a fire to get warm.
+struct World {
+    words: Vocabulary
+    actions: List<Action>
+    axe: Fact
+    wood: Fact
+    warm: Fact
+    gold: Fact
+}
+
+fn world() -> World {
+    let mut words = Vocabulary::new()
+    let axe = words.fact("has_axe")
+    let wood = words.fact("has_wood")
+    let warm = words.fact("warm")
+    let gold = words.fact("gold")
+    let mut actions: List<Action> = List::empty()
+    actions.push(Action::named("get_axe").gives(Effect::on(axe)))
+    actions.push(Action::named("chop").needs(Cond::on(axe)).gives(Effect::on(wood)))
+    actions.push(Action::named("light_fire").needs(Cond::on(wood)).gives(Effect::on(warm)).gives(Effect::off(wood)))
+    World { words, actions, axe, wood, warm, gold }
+}
+
+fn names(w: &World, plan: &Plan) -> string {
+    let mut text = ""
+    for i in 0..plan.len {
+        let at = plan.step(i) else continue
+        let a = w.actions.get(at) else continue
+        text = text + a.name + " "
+    }
+    text
+}
+
+@test
+fn a_vocabulary_gives_the_same_fact_for_the_same_name() {
+    let mut words = Vocabulary::new()
+    let a = words.fact("a")
+    let b = words.fact("b")
+    assert(words.fact("a") == a, "same name, same fact")
+    assert(a != b, "different names")
+    assert(words.name(b) == "b", "and back")
+}
+
+@test
+fn facts_that_are_zero_are_not_kept_so_equal_states_are_equal() {
+    let a = Fact::new(3)
+    let b = Fact::new(1)
+    let one = Facts::new().with(a, 5).with(b, 2)
+    let two = Facts::new().with(b, 2).with(a, 5)
+    assert(one == two, "order of setting doesn't matter")
+    let mut three = two.copied()
+    three.set(a, 0)
+    assert(three != one, "different")
+    three.set(a, 5)
+    assert(three == one, "back")
+    assert(Facts::new().with(a, 0).len == 0, "zero isn't stored")
+    assert(one.get(Fact::new(99)) == 0, "unset is zero")
+}
+
+@test
+fn conditions_compare_a_fact_with_a_value() {
+    let gold = Fact::new(0)
+    let facts = Facts::new().with(gold, 5)
+    assert(Cond::at_least(gold, 5).met(&facts), "at least")
+    assert(!Cond::above(gold, 5).met(&facts), "above")
+    assert(Cond::below(gold, 6).met(&facts), "below")
+    assert(Cond::at_most(gold, 5).met(&facts), "at most")
+    assert(Cond::is(gold, 5).met(&facts), "is")
+    assert(Cond::off(Fact::new(7)).met(&facts), "an unset fact is off")
+}
+
+@test
+fn the_planner_chains_actions_to_a_goal() {
+    let w = world()
+    let goal = Goal::named("warm").wants(Cond::on(w.warm))
+    let mut planner = Planner::new()
+    let plan = planner.plan(&Facts::new(), &goal, w.actions.as_slice()) else @fail "no plan"
+    assert(names(&w, &plan) == "get_axe chop light_fire ", "in order: {names(&w, &plan)}")
+    assert(plan.cost == 3.0, "three actions of 1")
+}
+
+@test
+fn what_is_already_done_is_left_out() {
+    let w = world()
+    let goal = Goal::named("warm").wants(Cond::on(w.warm))
+    let mut planner = Planner::new()
+    let start = Facts::new().with(w.axe, 1)
+    let plan = planner.plan(&start, &goal, w.actions.as_slice()) else @fail "no plan"
+    assert(names(&w, &plan) == "chop light_fire ", "no axe needed: {names(&w, &plan)}")
+}
+
+@test
+fn a_goal_that_is_reached_has_an_empty_plan() {
+    let w = world()
+    let goal = Goal::named("warm").wants(Cond::on(w.warm))
+    let mut planner = Planner::new()
+    let plan = planner.plan(&Facts::new().with(w.warm, 1), &goal, w.actions.as_slice()) else @fail "no plan"
+    assert(plan.len == 0, "nothing to do")
+}
+
+@test
+fn a_goal_nothing_can_reach_has_no_plan() {
+    let w = world()
+    let goal = Goal::named("rich").wants(Cond::at_least(w.gold, 10))
+    let mut planner = Planner::new()
+    assert(planner.plan(&Facts::new(), &goal, w.actions.as_slice()) == none, "no way to get gold")
+}
+
+@test
+fn the_cheapest_plan_wins_not_the_shortest() {
+    let mut words = Vocabulary::new()
+    let done = words.fact("done")
+    let mid = words.fact("mid")
+    let mut actions: List<Action> = List::empty()
+    actions.push(Action::named("direct").costing(10.0).gives(Effect::on(done)))
+    actions.push(Action::named("first").costing(1.0).gives(Effect::on(mid)))
+    actions.push(Action::named("second").costing(1.0).needs(Cond::on(mid)).gives(Effect::on(done)))
+    let goal = Goal::named("done").wants(Cond::on(done))
+    let mut planner = Planner::new()
+    let plan = planner.plan(&Facts::new(), &goal, actions.as_slice()) else @fail "no plan"
+    assert(plan.len == 2 && plan.cost == 2.0, "two cheap steps beat one dear")
+}
+
+@test
+fn numbers_are_added_and_compared() {
+    let mut words = Vocabulary::new()
+    let gold = words.fact("gold")
+    let sword = words.fact("sword")
+    let mut actions: List<Action> = List::empty()
+    actions.push(Action::named("mine").gives(Effect::add(gold, 3)))
+    actions.push(
+        Action::named("buy").needs(Cond::at_least(gold, 10)).gives(Effect::add(gold, -10)).gives(Effect::on(sword))
+    )
+    let goal = Goal::named("armed").wants(Cond::on(sword))
+    let mut planner = Planner::new()
+    let plan = planner.plan(&Facts::new().with(gold, 2), &goal, actions.as_slice()) else @fail "no plan"
+    // 2 + 3 * 3 = 11 gold: three trips to the mine, then buy.
+    assert(plan.len == 4, "mine three times and buy: {plan.len}")
+    assert(plan.step(3) == 1, "the last is buy")
+}
+
+@test
+fn a_cost_can_depend_on_the_situation_and_a_negative_one_forbids() {
+    let mut words = Vocabulary::new()
+    let done = words.fact("done")
+    let mut actions: List<Action> = List::empty()
+    actions.push(Action::named("near").gives(Effect::on(done)))
+    actions.push(Action::named("far").gives(Effect::on(done)))
+    let goal = Goal::named("done").wants(Cond::on(done))
+    let mut planner = Planner::new()
+    let cheap = planner.plan_with(&Facts::new(), &goal, actions.as_slice(), (i, a, f) => if i == 0 5.0 else 1.0)
+        else @fail "no plan"
+    assert(cheap.step(0) == 1, "far is cheaper here")
+    let without = planner.plan_with(&Facts::new(), &goal, actions.as_slice(), (i, a, f) => if i == 1 -1.0 else 1.0)
+        else @fail "no plan"
+    assert(without.step(0) == 0, "far is forbidden")
+}
+
+@test
+fn the_search_gives_up_at_its_limits() {
+    let mut words = Vocabulary::new()
+    let n = words.fact("n")
+    let mut actions: List<Action> = List::empty()
+    actions.push(Action::named("count").gives(Effect::add(n, 1)))
+    let goal = Goal::named("lots").wants(Cond::at_least(n, 100))
+    let mut planner = Planner::new()
+    assert(planner.plan(&Facts::new(), &goal, actions.as_slice()) == none, "deeper than the limit")
+    let mut deep = Planner::with_limits(Limits { expansions: 5000, depth: 200 })
+    let plan = deep.plan(&Facts::new(), &goal, actions.as_slice()) else @fail "no plan"
+    assert(plan.len == 100, "with room")
+    assert(deep.stats.expanded > 0, "stats are kept")
+}
+
+/// What a game does with `current`: here each action takes one frame and works.
+fn run_to_the_end(agent: &mut Agent, actions: &[Action]) -> usize {
+    let mut done = 0
+    for frame in 0..50 {
+        agent.think(actions, 0.1)
+        let next = agent.current() else break
+        agent.report(actions, Status::Done)
+        done += 1
+    }
+    done
+}
+
+@test
+fn an_agent_follows_its_plan_and_its_facts_follow_the_actions() {
+    let w = world()
+    let mut agent = Agent::new()
+    agent.goals.push(Goal::named("warm").wants(Cond::on(w.warm)))
+    assert(run_to_the_end(&mut agent, w.actions.as_slice()) == 3, "three actions")
+    assert(agent.facts.is_on(w.warm), "warm")
+    assert(agent.current() == none, "nothing left to do")
+}
+
+@test
+fn an_agent_with_nothing_to_want_does_nothing() {
+    let w = world()
+    let mut agent = Agent::new()
+    agent.think(w.actions.as_slice(), 0.1)
+    assert(agent.current() == none, "no goals")
+}
+
+@test
+fn a_more_wanted_goal_that_becomes_relevant_takes_over() {
+    let mut words = Vocabulary::new()
+    let enemy = words.fact("enemy_near")
+    let safe = words.fact("safe")
+    let fed = words.fact("fed")
+    let mut actions: List<Action> = List::empty()
+    actions.push(Action::named("eat").gives(Effect::on(fed)))
+    actions.push(Action::named("flee").gives(Effect::on(safe)))
+    let mut agent = Agent::new()
+    agent.goals.push(Goal::named("eat").wants(Cond::on(fed)).priority(1.0))
+    agent.goals.push(Goal::named("flee").wants(Cond::on(safe)).when(Cond::on(enemy)).priority(5.0))
+    agent.think(actions.as_slice(), 0.1)
+    assert(agent.current() == 0, "eating while nothing threatens")
+    agent.facts.on(enemy)
+    agent.think(actions.as_slice(), 1.0)
+    assert(agent.current() == 1, "fleeing once it does")
+    let goal = agent.goal() else @fail "no goal"
+    assert(goal.name == "flee", "the goal is flee")
+}
+
+@test
+fn a_plan_is_dropped_when_the_world_stops_fitting_it() {
+    let w = world()
+    let mut agent = Agent::new()
+    agent.goals.push(Goal::named("warm").wants(Cond::on(w.warm)))
+    agent.think(w.actions.as_slice(), 0.1)
+    agent.report(w.actions.as_slice(), Status::Done)
+    agent.report(w.actions.as_slice(), Status::Done)
+    // Next is light_fire, and the wood is stolen.
+    agent.facts.off(w.wood)
+    agent.think(w.actions.as_slice(), 0.1)
+    assert(agent.current() == 1, "chops again")
+}
+
+@test
+fn a_failed_action_is_avoided_for_a_while_and_an_alternative_is_used() {
+    let mut words = Vocabulary::new()
+    let done = words.fact("done")
+    let mut actions: List<Action> = List::empty()
+    actions.push(Action::named("door").costing(1.0).gives(Effect::on(done)))
+    actions.push(Action::named("window").costing(3.0).gives(Effect::on(done)))
+    let mut agent = Agent::new()
+    agent.goals.push(Goal::named("in").wants(Cond::on(done)))
+    agent.think(actions.as_slice(), 0.1)
+    assert(agent.current() == 0, "the door, being cheaper")
+    agent.report(actions.as_slice(), Status::Failed)
+    agent.think(actions.as_slice(), 0.1)
+    assert(agent.current() == 1, "the window after the door fails")
+    agent.report(actions.as_slice(), Status::Running)
+    assert(agent.current() == 1, "still going")
+    agent.replan()
+    agent.think(actions.as_slice(), 10.0)
+    assert(agent.current() == 0, "the door again once the grudge is over")
+}
+
+@test
+fn a_goal_with_no_plan_is_looked_for_again_only_after_the_review_time() {
+    let mut words = Vocabulary::new()
+    let done = words.fact("done")
+    let mut actions: List<Action> = List::empty()
+    let mut agent = Agent::new()
+    agent.goals.push(Goal::named("impossible").wants(Cond::on(done)))
+    agent.think(actions.as_slice(), 0.0)
+    let first = agent.planner.stats.expanded
+    agent.think(actions.as_slice(), 0.1)
+    assert(agent.current() == none, "nothing to do")
+    actions.push(Action::named("finally").gives(Effect::on(done)))
+    agent.think(actions.as_slice(), 0.1)
+    assert(agent.current() == none, "not yet looked again")
+    agent.think(actions.as_slice(), 1.0)
+    assert(agent.current() == 0, "now it finds it")
+}

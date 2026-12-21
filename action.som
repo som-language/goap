@@ -1,0 +1,95 @@
+//! Things an agent can do, and things it wants. Both are data: an action says what has to hold and what it changes, a goal says what the agent wants to be so. How an action is carried out is the game's, told apart by `tag`.
+
+/// One step a plan can use. The planner only reads `conditions`, `effects` and `cost`; `tag` and `name` are for whoever carries it out.
+pub struct Action {
+    pub name: string
+    /// What has to hold before it can run.
+    pub conditions: List<Cond>
+    /// What it changes, once it has run.
+    pub effects: List<Effect>
+    /// What it costs, above 0: a plan is the cheapest way, not the shortest.
+    pub cost: f32
+    /// A number of the game's own, for finding what carries the action out (a behaviour, an animation, a state of its own).
+    pub tag: u32
+}
+
+impl Action {
+    pub fn named(name: string) -> Action = Action {
+        name,
+        conditions: List::empty()
+        effects: List::empty()
+        cost: 1.0
+        tag: 0
+    }
+
+    /// It needs `cond`.
+    pub fn needs(mut self, cond: Cond) -> Action {
+        self.conditions.push(cond)
+        self
+    }
+
+    /// It does `effect`.
+    pub fn gives(mut self, effect: Effect) -> Action {
+        self.effects.push(effect)
+        self
+    }
+
+    pub fn costing(mut self, cost: f32) -> Action {
+        self.cost = cost
+        self
+    }
+
+    pub fn tagged(mut self, tag: u32) -> Action {
+        self.tag = tag
+        self
+    }
+
+    /// Whether it can run in `facts`.
+    pub fn applicable(&self, facts: &Facts) -> bool = all_met(.conditions.as_slice(), facts)
+
+    /// What `facts` becomes once it has run.
+    pub fn result(&self, facts: &Facts) -> Facts {
+        let mut next = facts.copied()
+        for e in .effects.as_slice() { e.apply(&mut next) }
+        next
+    }
+}
+
+/// Something an agent wants to be so. An agent follows the most wanted (`priority`) goal that is relevant and isn't already so.
+pub struct Goal {
+    pub name: string
+    /// What has to be so for it to be reached.
+    pub wants: List<Cond>
+    /// When it is worth wanting at all: a goal with `when` conditions is left alone while they don't hold, such as "flee" while no enemy is near.
+    pub when: List<Cond>
+    /// Higher wins. An agent whose goal is beaten by a higher one that has become relevant switches to it.
+    pub priority: f32
+}
+
+impl Goal {
+    pub fn named(name: string) -> Goal = Goal { name, wants: List::empty(), when: List::empty(), priority: 1.0 }
+
+    pub fn wants(mut self, cond: Cond) -> Goal {
+        self.wants.push(cond)
+        self
+    }
+
+    pub fn when(mut self, cond: Cond) -> Goal {
+        self.when.push(cond)
+        self
+    }
+
+    pub fn priority(mut self, priority: f32) -> Goal {
+        self.priority = priority
+        self
+    }
+
+    /// Whether it is already so in `facts`.
+    pub fn reached(&self, facts: &Facts) -> bool = all_met(.wants.as_slice(), facts)
+
+    /// Whether it is worth wanting in `facts`.
+    pub fn relevant(&self, facts: &Facts) -> bool = all_met(.when.as_slice(), facts)
+
+    /// How many of its conditions aren't so yet.
+    pub fn unmet(&self, facts: &Facts) -> usize = unmet(.wants.as_slice(), facts)
+}

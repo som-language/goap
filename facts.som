@@ -1,0 +1,230 @@
+//! What an agent knows of the world, and the two things an action says of it: what has to hold before (`Cond`) and what it changes (`Effect`). All of it is plain data, so actions can be written in code, read from a file, or shown in an editor, and nothing here knows of any game.
+
+/// One thing that can be so or not, or be a number: `has_axe`, `hunger`, `gold`. Made by a `Vocabulary` from a name, or from a number of your own.
+@Copy @Eq @Hash
+pub struct Fact {
+    pub id: u32
+}
+
+impl Fact {
+    pub fn new(id: u32) -> Fact = Fact { id }
+}
+
+/// Names for facts, so a program writes `words.fact("has_axe")` and a plan can be shown in words. The same name always gives the same `Fact`.
+pub struct Vocabulary {
+    names: List<string>
+}
+
+impl Vocabulary {
+    pub fn new() -> Vocabulary = Vocabulary { names: List::empty() }
+
+    /// The fact called `name`, made the first time it's asked for.
+    pub fn fact(&mut self, name: string) -> Fact {
+        for i in 0..self.names.len {
+            let known = self.names.get(i) else continue
+            if *known == name { return Fact::new(i as u32) }
+        }
+        self.names.push(name)
+        Fact::new((self.names.len - 1) as u32)
+    }
+
+    /// What `fact` is called, or `"?"` if this vocabulary never made it.
+    pub fn name(&self, fact: Fact) -> string {
+        let known = self.names.get(fact.id as usize) else return "?"
+        *known
+    }
+}
+
+/// A fact and its value: what `Facts` keeps.
+@Copy @Eq @Hash
+pub struct Slot {
+    pub fact: Fact
+    pub value: i32
+}
+
+/// What is so now, or what an action leaves so: each fact a number, `0` for any that was never set. A yes or no is `0` or `1` (`on`, `off`, `is_on`). Two `Facts` are equal when every fact has the same value, which is what lets the planner tell it has been somewhere before.
+pub struct Facts {
+    /// By fact id, and only the ones that aren't `0`, so there is one way to write each state down.
+    slots: List<Slot>
+}
+
+impl Facts {
+    pub fn new() -> Facts = Facts { slots: List::empty() }
+
+    /// A copy.
+    pub fn copied(&self) -> Facts = Facts { slots: self.slots.copied() }
+
+    /// `fact` is `value`, for building one in a line: `Facts::new().with(HAS_AXE, 1)`.
+    pub fn with(mut self, fact: Fact, value: i32) -> Facts {
+        self.set(fact, value)
+        self
+    }
+
+    /// How many facts are not `0`.
+    pub prop len: usize = .slots.len
+
+    /// The value of `fact`.
+    pub fn get(&self, fact: Fact) -> i32 {
+        for i in 0..self.slots.len {
+            let slot = self.slots.get(i) else continue
+            if slot.fact.id == fact.id { return slot.value }
+            if slot.fact.id > fact.id { return 0 }
+        }
+        0
+    }
+
+    /// Whether `fact` is anything but `0`.
+    pub fn is_on(&self, fact: Fact) -> bool = .get(fact) != 0
+
+    pub fn on(&mut self, fact: Fact) = .set(fact, 1)
+
+    pub fn off(&mut self, fact: Fact) = .set(fact, 0)
+
+    pub fn set(&mut self, fact: Fact, value: i32) {
+        let mut at = 0
+        while at < .slots.len {
+            let slot = .slots.get(at) else break
+            if slot.fact.id >= fact.id { break }
+            at += 1
+        }
+        if at < .slots.len && .slots[at].fact.id == fact.id {
+            if value == 0 {
+                let _gone = .slots.remove(at)
+            } else {
+                .slots[at] = Slot { fact, value }
+            }
+        } else if value != 0 {
+            .slots.insert(at, Slot { fact, value })
+        }
+    }
+
+    /// `delta` more (or less), stopping at the end of what an `i32` holds.
+    pub fn add(&mut self, fact: Fact, delta: i32) = .set(fact, .get(fact) +| delta)
+
+    /// Each fact that isn't `0`.
+    pub fn slots(&self) -> &[Slot] = .slots.as_slice()
+}
+
+impl Eq for Facts {
+    fn eq(&self, other: &Facts) -> bool {
+        if self.slots.len != other.slots.len { return false }
+        for i in 0..self.slots.len {
+            let a = self.slots.get(i) else return false
+            let b = other.slots.get(i) else return false
+            if *a != *b { return false }
+        }
+        true
+    }
+}
+
+impl Hash for Facts {
+    fn hash(&self, hasher: &mut Hasher) {
+        for i in 0..self.slots.len {
+            let slot = self.slots.get(i) else continue
+            Hash::hash(slot, hasher)
+        }
+    }
+}
+
+/// How a `Cond` compares a fact's value with its own.
+@Copy @Eq
+pub enum Test {
+    Is
+    IsNot
+    Below
+    AtMost
+    Above
+    AtLeast
+}
+
+/// What has to be so: `fact` `test` `value`, such as `gold AtLeast 5`.
+@Copy @Eq
+pub struct Cond {
+    pub fact: Fact
+    pub test: Test
+    pub value: i32
+}
+
+impl Cond {
+    pub fn new(fact: Fact, test: Test, value: i32) -> Cond = Cond { fact, test, value }
+
+    /// `fact` is on.
+    pub fn on(fact: Fact) -> Cond = Cond { fact, test: Test::Is, value: 1 }
+
+    /// `fact` is off.
+    pub fn off(fact: Fact) -> Cond = Cond { fact, test: Test::Is, value: 0 }
+
+    pub fn is(fact: Fact, value: i32) -> Cond = Cond { fact, test: Test::Is, value }
+
+    pub fn at_least(fact: Fact, value: i32) -> Cond = Cond { fact, test: Test::AtLeast, value }
+
+    pub fn at_most(fact: Fact, value: i32) -> Cond = Cond { fact, test: Test::AtMost, value }
+
+    pub fn above(fact: Fact, value: i32) -> Cond = Cond { fact, test: Test::Above, value }
+
+    pub fn below(fact: Fact, value: i32) -> Cond = Cond { fact, test: Test::Below, value }
+
+    /// Whether `facts` has it so.
+    pub fn met(&self, facts: &Facts) -> bool {
+        let now = facts.get(.fact)
+        match .test {
+            Is => now == .value
+            IsNot => now != .value
+            Below => now < .value
+            AtMost => now <= .value
+            Above => now > .value
+            AtLeast => now >= .value
+        }
+    }
+}
+
+/// Whether every condition holds in `facts`.
+pub fn all_met(conds: &[Cond], facts: &Facts) -> bool {
+    for c in conds {
+        if !c.met(facts) { return false }
+    }
+    true
+}
+
+/// How many of the conditions don't hold in `facts`.
+pub fn unmet(conds: &[Cond], facts: &Facts) -> usize {
+    let mut count = 0
+    for c in conds {
+        if !c.met(facts) { count += 1 }
+    }
+    count
+}
+
+/// Whether an `Effect` puts a value in place or moves what is there.
+@Copy @Eq
+pub enum Change {
+    Set
+    Add
+}
+
+/// What an action does to a fact: sets it to `value`, or adds `value` to it (a negative one takes away).
+@Copy @Eq
+pub struct Effect {
+    pub fact: Fact
+    pub change: Change
+    pub value: i32
+}
+
+impl Effect {
+    pub fn set(fact: Fact, value: i32) -> Effect = Effect { fact, change: Change::Set, value }
+
+    pub fn add(fact: Fact, value: i32) -> Effect = Effect { fact, change: Change::Add, value }
+
+    /// Sets `fact` on.
+    pub fn on(fact: Fact) -> Effect = Effect { fact, change: Change::Set, value: 1 }
+
+    /// Sets `fact` off.
+    pub fn off(fact: Fact) -> Effect = Effect { fact, change: Change::Set, value: 0 }
+
+    pub fn apply(&self, facts: &mut Facts) {
+        match .change {
+            Set => facts.set(.fact, .value)
+            Add => facts.add(.fact, .value)
+        }
+    }
+}
