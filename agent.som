@@ -74,7 +74,7 @@ impl Agent {
 
     /// The position, in the actions, of what to do now: `none` when there is nothing to do.
     pub fn current(&self) -> usize? {
-        if .pursuing == none { return none }
+        return none if .pursuing == none
         let s = .steps.get(.step)?
         *s
     }
@@ -106,7 +106,7 @@ impl Agent {
             .drop_plan()
             .next_search = .clock
         }
-        if .clock < .next_search { return }
+        return if .clock < .next_search
         .next_search = .clock + .review
         .search(actions)
     }
@@ -114,7 +114,7 @@ impl Agent {
     /// Whether the plan still leads somewhere: its goal is wanted and not reached, and the next step can run.
     fn plan_holds(&self, actions: &[Action]) -> bool {
         let goal = .goal() else return false
-        if goal.reached(&.facts) || !goal.relevant(&.facts) { return false }
+        return false if goal.reached(&.facts) || !goal.relevant(&.facts)
         let next = .current() else return false
         let action = actions.get_ref(next) else return false
         action.applicable(&.facts)
@@ -133,14 +133,14 @@ impl Agent {
         // The goals worth trying, most wanted first.
         let mut order: List<usize> = List::empty()
         for i in 0..self.goals.len {
-            let g = .goals.get(i) else continue
-            if g.reached(&.facts) || !g.relevant(&.facts) { continue }
-            if bar && g.priority <= floor { continue }
+            let g = &.goals[i]
+            continue if g.reached(&.facts) || !g.relevant(&.facts)
+            continue if bar && g.priority <= floor
             let mut at = order.len
             while at > 0 {
-                let before = order.get(at - 1) else break
+                let before = &order[at - 1]
                 let other = .goals.get(*before) else break
-                if other.priority >= g.priority { break }
+                break if other.priority >= g.priority
                 at -= 1
             }
             order.insert(at, i)
@@ -151,12 +151,12 @@ impl Agent {
 
         for i in order.as_slice() {
             let goal = .goals.get(i) else continue
-            let found = .planner.plan_with(&.facts, goal, actions, (n, a, f) => {
-                for b in banned.as_slice() { if b == n { return -1.0 } }
+            let found = .planner.plan_with(&.facts, goal, actions, (n, a, _f) => {
+                for b in banned.as_slice() if b == n { return -1.0 }
                 a.cost
             })
             let plan = found else continue
-            if plan.len == 0 { continue }
+            continue if plan.len == 0
             .steps = plan.steps
             .step = 0
             .pursuing = i

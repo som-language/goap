@@ -59,16 +59,16 @@ impl Heap {
         let mut at = .items.len - 1
         while at > 0 {
             let up = (at - 1) / 2
-            let a = .items.get(at) else break
-            let b = .items.get(up) else break
-            if a.total >= b.total { break }
+            let a = &.items[at]
+            let b = &.items[up]
+            break if a.total >= b.total
             .items.swap(at, up)
             at = up
         }
     }
 
     fn pop(&mut self) -> Entry? {
-        if .items.len == 0 { return none }
+        return none if .items.len == 0
         let last = .items.len - 1
         .items.swap(0, last)
         let top = .items.pop()?
@@ -79,11 +79,11 @@ impl Heap {
             let mut least = at
             let mut best = (.items.get(at) else break).total
             if left < .items.len {
-                let l = (.items.get(left) else break).total
+                let l = (&.items[left]).total
                 if l < best { least = left; best = l }
             }
             if right < .items.len {
-                let r = (.items.get(right) else break).total
+                let r = (&.items[right]).total
                 if r < best { least = right }
             }
             break if least == at
@@ -117,7 +117,7 @@ impl Planner {
 
     /// The cheapest plan from `start` that leaves `goal` reached, `none` if there isn't one within the limits. An empty plan means it already is.
     pub fn plan(&mut self, start: &Facts, goal: &Goal, actions: &[Action]) -> Plan? =
-    .plan_with(start, goal, actions, (i, a, facts) => a.cost)
+    .plan_with(start, goal, actions, (_i, a, _facts) => a.cost)
 
     /// As `plan`, with a cost worked out from the situation rather than the action's own: `cost(position, action, facts)` is what running `action` in `facts` costs, such as a distance. A negative cost forbids the action there. It should stay at or above `Action::cost`, which the search leans on to know where to look first; below that a plan is still right, only maybe not the cheapest.
     pub fn plan_with<C: fn(usize, &Action, &Facts) -> f32>(
@@ -133,7 +133,7 @@ impl Planner {
         let mut cheapest = 0.0
         let mut most = 1
         for i in 0..actions.len {
-            let a = actions.get_ref(i) else continue
+            let a = &actions[i]
             if i == 0 || a.cost < cheapest { cheapest = a.cost }
             if a.effects.len > most { most = a.effects.len }
         }
@@ -149,32 +149,32 @@ impl Planner {
         .stats.generated += 1
 
         while true {
-            let entry = open.pop() else return none
-            let node = nodes.get(entry.node) else return none
+            let entry = open.pop()?
+            let node = nodes.get(entry.node)?
             let facts = node.facts.copied()
             let spent = node.cost
             let depth = node.depth
 
             // A cheaper way here was found after this entry was queued.
             let known = best.get(&facts) else continue
-            if spent > *known { continue }
+            continue if spent > *known
 
-            if goal.reached(&facts) { return build(&nodes, entry.node) }
+            return build(&nodes, entry.node) if goal.reached(&facts)
 
             .stats.expanded += 1
-            if .stats.expanded > .limits.expansions { return none }
-            if depth >= .limits.depth { continue }
+            return none if .stats.expanded > .limits.expansions
+            continue if depth >= .limits.depth
 
             for i in 0..actions.len {
-                let action = actions.get_ref(i) else continue
-                if !action.applicable(&facts) { continue }
+                let action = &actions[i]
+                continue if !action.applicable(&facts)
                 let price = cost(i, action, &facts)
-                if price < 0.0 { continue }
+                continue if price < 0.0
                 let next = action.result(&facts)
-                if next == facts { continue }
+                continue if next == facts
                 let total = spent + price
                 let seen = best.get(&next)
-                if seen { if *seen <= total { continue } }
+                if seen { continue if *seen <= total }
                 let left = goal.unmet(&next)
                 best.insert(next.copied(), total)
                 nodes.push(Node { facts: next, parent: entry.node, action: i, cost: total, depth: depth + 1 })
@@ -188,7 +188,7 @@ impl Planner {
 
 /// A lower bound on what is left to pay: the conditions still unmet, `most` of which an action can fix, each action costing at least `cheapest`.
 fn estimate(unmet: usize, most: usize, cheapest: f32) -> f32 {
-    if unmet == 0 || most == 0 { return 0.0 }
+    return 0.0 if unmet == 0 || most == 0
     (unmet as f32 / most as f32).ceil() * cheapest
 }
 

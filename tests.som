@@ -150,10 +150,10 @@ fn a_cost_can_depend_on_the_situation_and_a_negative_one_forbids() {
     actions.push(Action::named("far").gives(Effect::on(done)))
     let goal = Goal::named("done").wants(Cond::on(done))
     let mut planner = Planner::new()
-    let cheap = planner.plan_with(&Facts::new(), &goal, actions.as_slice(), (i, a, f) => if i == 0 5.0 else 1.0)
+    let cheap = planner.plan_with(&Facts::new(), &goal, actions.as_slice(), (i, _a, _f) => if i == 0 5.0 else 1.0)
         else @fail "no plan"
     assert(cheap.step(0) == 1, "far is cheaper here")
-    let without = planner.plan_with(&Facts::new(), &goal, actions.as_slice(), (i, a, f) => if i == 1 -1.0 else 1.0)
+    let without = planner.plan_with(&Facts::new(), &goal, actions.as_slice(), (i, _a, _f) => if i == 1 -1.0 else 1.0)
         else @fail "no plan"
     assert(without.step(0) == 0, "far is forbidden")
 }
@@ -176,10 +176,10 @@ fn the_search_gives_up_at_its_limits() {
 /// What a game does with `current`: here each action takes one frame and works.
 fn run_to_the_end(agent: &mut Agent, actions: &[Action]) -> usize {
     let mut done = 0
-    for frame in 0..50 {
+    for _frame in 0..50 {
         agent.think(actions, 0.1)
-        let next = agent.current() else break
-        agent.report(actions, Status::Done)
+        let _next = agent.current() else break
+        agent.report(actions, Done)
         done += 1
     }
     done
@@ -230,8 +230,8 @@ fn a_plan_is_dropped_when_the_world_stops_fitting_it() {
     let mut agent = Agent::new()
     agent.goals.push(Goal::named("warm").wants(Cond::on(w.warm)))
     agent.think(w.actions.as_slice(), 0.1)
-    agent.report(w.actions.as_slice(), Status::Done)
-    agent.report(w.actions.as_slice(), Status::Done)
+    agent.report(w.actions.as_slice(), Done)
+    agent.report(w.actions.as_slice(), Done)
     // Next is light_fire, and the wood is stolen.
     agent.facts.off(w.wood)
     agent.think(w.actions.as_slice(), 0.1)
@@ -249,10 +249,10 @@ fn a_failed_action_is_avoided_for_a_while_and_an_alternative_is_used() {
     agent.goals.push(Goal::named("in").wants(Cond::on(done)))
     agent.think(actions.as_slice(), 0.1)
     assert(agent.current() == 0, "the door, being cheaper")
-    agent.report(actions.as_slice(), Status::Failed)
+    agent.report(actions.as_slice(), Failed)
     agent.think(actions.as_slice(), 0.1)
     assert(agent.current() == 1, "the window after the door fails")
-    agent.report(actions.as_slice(), Status::Running)
+    agent.report(actions.as_slice(), Running)
     assert(agent.current() == 1, "still going")
     agent.replan()
     agent.think(actions.as_slice(), 10.0)
@@ -267,7 +267,7 @@ fn a_goal_with_no_plan_is_looked_for_again_only_after_the_review_time() {
     let mut agent = Agent::new()
     agent.goals.push(Goal::named("impossible").wants(Cond::on(done)))
     agent.think(actions.as_slice(), 0.0)
-    let first = agent.planner.stats.expanded
+    let _first = agent.planner.stats.expanded
     agent.think(actions.as_slice(), 0.1)
     assert(agent.current() == none, "nothing to do")
     actions.push(Action::named("finally").gives(Effect::on(done)))

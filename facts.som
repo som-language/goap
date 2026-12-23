@@ -21,16 +21,16 @@ impl Vocabulary {
     /// The fact called `name`, made the first time it's asked for.
     pub fn fact(&mut self, name: string) -> Fact {
         for i in 0..self.names.len {
-            let known = self.names.get(i) else continue
-            if *known == name { return Fact::new(i as u32) }
+            let known = .names.get(i) else continue
+            return Fact::new(i as u32) if *known == name
         }
-        self.names.push(name)
-        Fact::new((self.names.len - 1) as u32)
+        .names.push(name)
+        Fact::new((.names.len - 1) as u32)
     }
 
     /// What `fact` is called, or `"?"` if this vocabulary never made it.
     pub fn name(&self, fact: Fact) -> string {
-        let known = self.names.get(fact.id as usize) else return "?"
+        let known = .names.get(fact.id) else return "?"
         *known
     }
 }
@@ -52,11 +52,11 @@ impl Facts {
     pub fn new() -> Facts = Facts { slots: List::empty() }
 
     /// A copy.
-    pub fn copied(&self) -> Facts = Facts { slots: self.slots.copied() }
+    pub fn copied(&self) -> Facts = Facts { slots: .slots.copied() }
 
     /// `fact` is `value`, for building one in a line: `Facts::new().with(HAS_AXE, 1)`.
     pub fn with(mut self, fact: Fact, value: i32) -> Facts {
-        self.set(fact, value)
+        .set(fact, value)
         self
     }
 
@@ -66,9 +66,9 @@ impl Facts {
     /// The value of `fact`.
     pub fn get(&self, fact: Fact) -> i32 {
         for i in 0..self.slots.len {
-            let slot = self.slots.get(i) else continue
-            if slot.fact.id == fact.id { return slot.value }
-            if slot.fact.id > fact.id { return 0 }
+            let slot = .slots.get(i) else continue
+            return slot.value if slot.fact.id == fact.id
+            return 0 if slot.fact.id > fact.id
         }
         0
     }
@@ -83,8 +83,8 @@ impl Facts {
     pub fn set(&mut self, fact: Fact, value: i32) {
         let mut at = 0
         while at < .slots.len {
-            let slot = .slots.get(at) else break
-            if slot.fact.id >= fact.id { break }
+            let slot = &.slots[at]
+            break if slot.fact.id >= fact.id
             at += 1
         }
         if at < .slots.len && .slots[at].fact.id == fact.id {
@@ -107,11 +107,11 @@ impl Facts {
 
 impl Eq for Facts {
     fn eq(&self, other: &Facts) -> bool {
-        if self.slots.len != other.slots.len { return false }
+        return false if self.slots.len != other.slots.len
         for i in 0..self.slots.len {
-            let a = self.slots.get(i) else return false
-            let b = other.slots.get(i) else return false
-            if *a != *b { return false }
+            let a = .slots.get(i) else return false
+            let b = &other.slots[i]
+            return false if *a != *b
         }
         true
     }
@@ -120,7 +120,7 @@ impl Eq for Facts {
 impl Hash for Facts {
     fn hash(&self, hasher: &mut Hasher) {
         for i in 0..self.slots.len {
-            let slot = self.slots.get(i) else continue
+            let slot = .slots.get(i) else continue
             Hash::hash(slot, hasher)
         }
     }
@@ -149,20 +149,20 @@ impl Cond {
     pub fn new(fact: Fact, test: Test, value: i32) -> Cond = Cond { fact, test, value }
 
     /// `fact` is on.
-    pub fn on(fact: Fact) -> Cond = Cond { fact, test: Test::Is, value: 1 }
+    pub fn on(fact: Fact) -> Cond = Cond { fact, test: Is, value: 1 }
 
     /// `fact` is off.
-    pub fn off(fact: Fact) -> Cond = Cond { fact, test: Test::Is, value: 0 }
+    pub fn off(fact: Fact) -> Cond = Cond { fact, test: Is, value: 0 }
 
-    pub fn is(fact: Fact, value: i32) -> Cond = Cond { fact, test: Test::Is, value }
+    pub fn is(fact: Fact, value: i32) -> Cond = Cond { fact, test: Is, value }
 
-    pub fn at_least(fact: Fact, value: i32) -> Cond = Cond { fact, test: Test::AtLeast, value }
+    pub fn at_least(fact: Fact, value: i32) -> Cond = Cond { fact, test: AtLeast, value }
 
-    pub fn at_most(fact: Fact, value: i32) -> Cond = Cond { fact, test: Test::AtMost, value }
+    pub fn at_most(fact: Fact, value: i32) -> Cond = Cond { fact, test: AtMost, value }
 
-    pub fn above(fact: Fact, value: i32) -> Cond = Cond { fact, test: Test::Above, value }
+    pub fn above(fact: Fact, value: i32) -> Cond = Cond { fact, test: Above, value }
 
-    pub fn below(fact: Fact, value: i32) -> Cond = Cond { fact, test: Test::Below, value }
+    pub fn below(fact: Fact, value: i32) -> Cond = Cond { fact, test: Below, value }
 
     /// Whether `facts` has it so.
     pub fn met(&self, facts: &Facts) -> bool {
@@ -180,18 +180,14 @@ impl Cond {
 
 /// Whether every condition holds in `facts`.
 pub fn all_met(conds: &[Cond], facts: &Facts) -> bool {
-    for c in conds {
-        if !c.met(facts) { return false }
-    }
+    for c in conds if !c.met(facts) { return false }
     true
 }
 
 /// How many of the conditions don't hold in `facts`.
 pub fn unmet(conds: &[Cond], facts: &Facts) -> usize {
     let mut count = 0
-    for c in conds {
-        if !c.met(facts) { count += 1 }
-    }
+    for c in conds if !c.met(facts) { count += 1 }
     count
 }
 
@@ -211,20 +207,18 @@ pub struct Effect {
 }
 
 impl Effect {
-    pub fn set(fact: Fact, value: i32) -> Effect = Effect { fact, change: Change::Set, value }
+    pub fn set(fact: Fact, value: i32) -> Effect = Effect { fact, change: Set, value }
 
-    pub fn add(fact: Fact, value: i32) -> Effect = Effect { fact, change: Change::Add, value }
+    pub fn add(fact: Fact, value: i32) -> Effect = Effect { fact, change: Add, value }
 
     /// Sets `fact` on.
-    pub fn on(fact: Fact) -> Effect = Effect { fact, change: Change::Set, value: 1 }
+    pub fn on(fact: Fact) -> Effect = Effect { fact, change: Set, value: 1 }
 
     /// Sets `fact` off.
-    pub fn off(fact: Fact) -> Effect = Effect { fact, change: Change::Set, value: 0 }
+    pub fn off(fact: Fact) -> Effect = Effect { fact, change: Set, value: 0 }
 
-    pub fn apply(&self, facts: &mut Facts) {
-        match .change {
-            Set => facts.set(.fact, .value)
-            Add => facts.add(.fact, .value)
-        }
+    pub fn apply(&self, facts: &mut Facts) = match .change {
+        Set => facts.set(.fact, .value)
+        Add => facts.add(.fact, .value)
     }
 }

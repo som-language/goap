@@ -24,23 +24,23 @@ impl Action {
 
     /// It needs `cond`.
     pub fn needs(mut self, cond: Cond) -> Action {
-        self.conditions.push(cond)
+        .conditions.push(cond)
         self
     }
 
     /// It does `effect`.
     pub fn gives(mut self, effect: Effect) -> Action {
-        self.effects.push(effect)
+        .effects.push(effect)
         self
     }
 
     pub fn costing(mut self, cost: f32) -> Action {
-        self.cost = cost
+        .cost = cost
         self
     }
 
     pub fn tagged(mut self, tag: u32) -> Action {
-        self.tag = tag
+        .tag = tag
         self
     }
 
@@ -70,17 +70,17 @@ impl Goal {
     pub fn named(name: string) -> Goal = Goal { name, wants: List::empty(), when: List::empty(), priority: 1.0 }
 
     pub fn wants(mut self, cond: Cond) -> Goal {
-        self.wants.push(cond)
+        .wants.push(cond)
         self
     }
 
     pub fn when(mut self, cond: Cond) -> Goal {
-        self.when.push(cond)
+        .when.push(cond)
         self
     }
 
     pub fn priority(mut self, priority: f32) -> Goal {
-        self.priority = priority
+        .priority = priority
         self
     }
 
