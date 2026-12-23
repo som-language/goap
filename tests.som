@@ -1,4 +1,4 @@
-// `som test packages/goap` runs these.
+// `som test` runs these.
 
 /// A small world to plan in: get an axe, chop wood, light a fire to get warm.
 struct World {

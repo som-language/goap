@@ -15,7 +15,7 @@ pub struct Action {
 
 impl Action {
     pub fn named(name: string) -> Action = Action {
-        name,
+        name
         conditions: List::empty()
         effects: List::empty()
         cost: 1.0
