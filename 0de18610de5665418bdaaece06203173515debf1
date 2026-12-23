@@ -1,0 +1,124 @@
+version 0.1.0
+source action.som 931ac090e83bf919
+source agent.som 791aa26afcc34ccb
+source facts.som 4df742b3452575b7
+source goap.som af63bd4c8601b7df
+source planner.som 9820f76d18b34c0b
+source tests.som 93d77cc0978f609f
+struct Action { name: string, conditions: List<Cond>, effects: List<Effect>, cost: f32, tag: u32 }
+impl Action {
+    fn named(name: string) -> Action
+    fn needs(self, cond: Cond) -> Action
+    fn gives(self, effect: Effect) -> Action
+    fn costing(self, cost: f32) -> Action
+    fn tagged(self, tag: u32) -> Action
+    fn applicable(&self, facts: &Facts) -> bool
+    fn result(&self, facts: &Facts) -> Facts
+}
+struct Goal { name: string, wants: List<Cond>, when: List<Cond>, priority: f32 }
+impl Goal {
+    fn named(name: string) -> Goal
+    fn wants(self, cond: Cond) -> Goal
+    fn when(self, cond: Cond) -> Goal
+    fn priority(self, priority: f32) -> Goal
+    fn reached(&self, facts: &Facts) -> bool
+    fn relevant(&self, facts: &Facts) -> bool
+    fn unmet(&self, facts: &Facts) -> usize
+}
+enum Status { Running, Done, Failed }
+impl Copy for Status
+impl Eq for Status
+struct Agent { facts: Facts, goals: List<Goal>, planner: Planner, review: f32, grudge: f32, assume: bool, .. }
+impl Agent {
+    fn new() -> Agent
+    fn goal(&self) -> &Goal?
+    fn current(&self) -> usize?
+    fn remaining(&self) -> &[usize]
+    fn replan(&mut self)
+    fn think(&mut self, actions: &[Action], dt: f32)
+    fn report(&mut self, actions: &[Action], status: Status)
+}
+struct Fact { id: u32 }
+impl Copy for Fact
+impl Eq for Fact
+impl Hash for Fact
+impl Fact {
+    fn new(id: u32) -> Fact
+}
+struct Vocabulary { .. }
+impl Vocabulary {
+    fn new() -> Vocabulary
+    fn fact(&mut self, name: string) -> Fact
+    fn name(&self, fact: Fact) -> string
+}
+struct Slot { fact: Fact, value: i32 }
+impl Copy for Slot
+impl Eq for Slot
+impl Hash for Slot
+struct Facts { .. }
+impl Facts {
+    fn new() -> Facts
+    fn copied(&self) -> Facts
+    fn with(self, fact: Fact, value: i32) -> Facts
+    prop len: usize
+    fn get(&self, fact: Fact) -> i32
+    fn is_on(&self, fact: Fact) -> bool
+    fn on(&mut self, fact: Fact)
+    fn off(&mut self, fact: Fact)
+    fn set(&mut self, fact: Fact, value: i32)
+    fn add(&mut self, fact: Fact, delta: i32)
+    fn slots(&self) -> &[Slot]
+}
+impl Eq for Facts
+impl Hash for Facts
+enum Test { Is, IsNot, Below, AtMost, Above, AtLeast }
+impl Copy for Test
+impl Eq for Test
+struct Cond { fact: Fact, test: Test, value: i32 }
+impl Copy for Cond
+impl Eq for Cond
+impl Cond {
+    fn new(fact: Fact, test: Test, value: i32) -> Cond
+    fn on(fact: Fact) -> Cond
+    fn off(fact: Fact) -> Cond
+    fn is(fact: Fact, value: i32) -> Cond
+    fn at_least(fact: Fact, value: i32) -> Cond
+    fn at_most(fact: Fact, value: i32) -> Cond
+    fn above(fact: Fact, value: i32) -> Cond
+    fn below(fact: Fact, value: i32) -> Cond
+    fn met(&self, facts: &Facts) -> bool
+}
+fn all_met(conds: &[Cond], facts: &Facts) -> bool
+fn unmet(conds: &[Cond], facts: &Facts) -> usize
+enum Change { Set, Add }
+impl Copy for Change
+impl Eq for Change
+struct Effect { fact: Fact, change: Change, value: i32 }
+impl Copy for Effect
+impl Eq for Effect
+impl Effect {
+    fn set(fact: Fact, value: i32) -> Effect
+    fn add(fact: Fact, value: i32) -> Effect
+    fn on(fact: Fact) -> Effect
+    fn off(fact: Fact) -> Effect
+    fn apply(&self, facts: &mut Facts)
+}
+struct Limits { expansions: usize, depth: usize }
+impl Copy for Limits
+impl Limits {
+    fn standard() -> Limits
+}
+struct Plan { steps: List<usize>, cost: f32 }
+impl Plan {
+    prop len: usize
+    fn step(&self, i: usize) -> usize?
+}
+struct Stats { expanded: usize, generated: usize }
+impl Copy for Stats
+struct Planner { limits: Limits, stats: Stats }
+impl Planner {
+    fn new() -> Planner
+    fn with_limits(limits: Limits) -> Planner
+    fn plan(&mut self, start: &Facts, goal: &Goal, actions: &[Action]) -> Plan?
+    fn plan_with<C: fn(usize, &Action, &Facts) -> f32>(&mut self, start: &Facts, goal: &Goal, actions: &[Action], cost: C) -> Plan?
+}
