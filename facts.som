@@ -21,7 +21,7 @@ impl Vocabulary {
     /// The fact called `name`, made the first time it's asked for.
     pub fn fact(&mut self, name: string) -> Fact {
         for i in 0..self.names.len {
-            let known = .names.get(i) else continue
+            let known = &.names[i]
             return Fact::new(i as u32) if *known == name
         }
         .names.push(name)
@@ -66,7 +66,7 @@ impl Facts {
     /// The value of `fact`.
     pub fn get(&self, fact: Fact) -> i32 {
         for i in 0..self.slots.len {
-            let slot = .slots.get(i) else continue
+            let slot = &.slots[i]
             return slot.value if slot.fact.id == fact.id
             return 0 if slot.fact.id > fact.id
         }
@@ -107,9 +107,9 @@ impl Facts {
 
 impl Eq for Facts {
     fn eq(&self, other: &Facts) -> bool {
-        return false if self.slots.len != other.slots.len
+        return false if .slots.len != other.slots.len
         for i in 0..self.slots.len {
-            let a = .slots.get(i) else return false
+            let a = &.slots[i]
             let b = &other.slots[i]
             return false if *a != *b
         }
@@ -120,7 +120,7 @@ impl Eq for Facts {
 impl Hash for Facts {
     fn hash(&self, hasher: &mut Hasher) {
         for i in 0..self.slots.len {
-            let slot = .slots.get(i) else continue
+            let slot = &.slots[i]
             Hash::hash(slot, hasher)
         }
     }
