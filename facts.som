@@ -7,7 +7,7 @@ pub struct Fact {
 }
 
 impl Fact {
-    pub fn new(id: u32) -> Fact = Fact { id }
+    pub fn new(id: u32) -> Self = Self { id }
 }
 
 /// Names for facts, so a program writes `words.fact("has_axe")` and a plan can be shown in words. The same name always gives the same `Fact`.
@@ -16,7 +16,7 @@ pub struct Vocabulary {
 }
 
 impl Vocabulary {
-    pub fn new() -> Vocabulary = Vocabulary { names: List::empty() }
+    pub fn new() -> Self = Self { names: List::empty() }
 
     /// The fact called `name`, made the first time it's asked for.
     pub fn fact(&mut self, name: string) -> Fact {
@@ -49,13 +49,13 @@ pub struct Facts {
 }
 
 impl Facts {
-    pub fn new() -> Facts = Facts { slots: List::empty() }
+    pub fn new() -> Self = Self { slots: List::empty() }
 
     /// A copy.
-    pub fn copied(&self) -> Facts = Facts { slots: .slots.copied() }
+    pub fn copied(&self) -> Self = Self { slots: .slots.copied() }
 
     /// `fact` is `value`, for building one in a line: `Facts::new().with(HAS_AXE, 1)`.
-    pub fn with(mut self, fact: Fact, value: i32) -> Facts {
+    pub fn with(mut self, fact: Fact, value: i32) -> Self {
         .set(fact, value)
         self
     }
@@ -106,7 +106,7 @@ impl Facts {
 }
 
 impl Eq for Facts {
-    fn eq(&self, other: &Facts) -> bool {
+    fn eq(&self, other: &Self) -> bool {
         return false if .slots.len != other.slots.len
         for i in 0..self.slots.len {
             let a = &.slots[i]
@@ -146,23 +146,23 @@ pub struct Cond {
 }
 
 impl Cond {
-    pub fn new(fact: Fact, test: Test, value: i32) -> Cond = Cond { fact, test, value }
+    pub fn new(fact: Fact, test: Test, value: i32) -> Self = Self { fact, test, value }
 
     /// `fact` is on.
-    pub fn on(fact: Fact) -> Cond = Cond { fact, test: Is, value: 1 }
+    pub fn on(fact: Fact) -> Self = Self { fact, test: Is, value: 1 }
 
     /// `fact` is off.
-    pub fn off(fact: Fact) -> Cond = Cond { fact, test: Is, value: 0 }
+    pub fn off(fact: Fact) -> Self = Self { fact, test: Is, value: 0 }
 
-    pub fn is(fact: Fact, value: i32) -> Cond = Cond { fact, test: Is, value }
+    pub fn is(fact: Fact, value: i32) -> Self = Self { fact, test: Is, value }
 
-    pub fn at_least(fact: Fact, value: i32) -> Cond = Cond { fact, test: AtLeast, value }
+    pub fn at_least(fact: Fact, value: i32) -> Self = Self { fact, test: AtLeast, value }
 
-    pub fn at_most(fact: Fact, value: i32) -> Cond = Cond { fact, test: AtMost, value }
+    pub fn at_most(fact: Fact, value: i32) -> Self = Self { fact, test: AtMost, value }
 
-    pub fn above(fact: Fact, value: i32) -> Cond = Cond { fact, test: Above, value }
+    pub fn above(fact: Fact, value: i32) -> Self = Self { fact, test: Above, value }
 
-    pub fn below(fact: Fact, value: i32) -> Cond = Cond { fact, test: Below, value }
+    pub fn below(fact: Fact, value: i32) -> Self = Self { fact, test: Below, value }
 
     /// Whether `facts` has it so.
     pub fn met(&self, facts: &Facts) -> bool {
@@ -207,15 +207,15 @@ pub struct Effect {
 }
 
 impl Effect {
-    pub fn set(fact: Fact, value: i32) -> Effect = Effect { fact, change: Set, value }
+    pub fn set(fact: Fact, value: i32) -> Self = Self { fact, change: Set, value }
 
-    pub fn add(fact: Fact, value: i32) -> Effect = Effect { fact, change: Add, value }
+    pub fn add(fact: Fact, value: i32) -> Self = Self { fact, change: Add, value }
 
     /// Sets `fact` on.
-    pub fn on(fact: Fact) -> Effect = Effect { fact, change: Set, value: 1 }
+    pub fn on(fact: Fact) -> Self = Self { fact, change: Set, value: 1 }
 
     /// Sets `fact` off.
-    pub fn off(fact: Fact) -> Effect = Effect { fact, change: Set, value: 0 }
+    pub fn off(fact: Fact) -> Self = Self { fact, change: Set, value: 0 }
 
     pub fn apply(&self, facts: &mut Facts) = match .change {
         Set => facts.set(.fact, .value)

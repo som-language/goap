@@ -10,7 +10,7 @@ pub struct Limits {
 }
 
 impl Limits {
-    pub fn standard() -> Limits = Limits { expansions: 2000, depth: 16 }
+    pub fn standard() -> Self = Self { expansions: 2000, depth: 16 }
 }
 
 /// A list of actions, in order, found for a start and a goal. Each is a position in the actions the planner was given, so a plan goes stale when that list changes.
@@ -52,7 +52,7 @@ struct Heap {
 }
 
 impl Heap {
-    fn new() -> Heap = Heap { items: List::empty() }
+    fn new() -> Self = Self { items: List::empty() }
 
     fn push(&mut self, entry: Entry) {
         .items.push(entry)
@@ -111,16 +111,16 @@ pub struct Planner {
 }
 
 impl Planner {
-    pub fn new() -> Planner = Planner { limits: Limits::standard(), stats: Stats { expanded: 0, generated: 0 } }
+    pub fn new() -> Self = Self { limits: Limits::standard(), stats: Stats { expanded: 0, generated: 0 } }
 
-    pub fn with_limits(limits: Limits) -> Planner = Planner { limits, stats: Stats { expanded: 0, generated: 0 } }
+    pub fn with_limits(limits: Limits) -> Self = Self { limits, stats: Stats { expanded: 0, generated: 0 } }
 
     /// The cheapest plan from `start` that leaves `goal` reached, `none` if there isn't one within the limits. An empty plan means it already is.
     pub fn plan(&mut self, start: &Facts, goal: &Goal, actions: &[Action]) -> Plan? =
     .plan_with(start, goal, actions, (_i, a, _facts) => a.cost)
 
     /// As `plan`, with a cost worked out from the situation rather than the action's own: `cost(position, action, facts)` is what running `action` in `facts` costs, such as a distance. A negative cost forbids the action there. It should stay at or above `Action::cost`, which the search leans on to know where to look first; below that a plan is still right, only maybe not the cheapest.
-    pub fn plan_with<C: fn(usize, &Action, &Facts) -> f32>(
+    pub fn plan_with<C is fn(usize, &Action, &Facts) -> f32>(
         &mut self
         start: &Facts
         goal: &Goal

@@ -51,7 +51,7 @@ pub struct Agent {
 }
 
 impl Agent {
-    pub fn new() -> Agent = Agent {
+    pub fn new() -> Self = Self {
         facts: Facts::new()
         goals: List::empty()
         planner: Planner::new()
