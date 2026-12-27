@@ -45,7 +45,7 @@ impl Action {
     }
 
     /// Whether it can run in `facts`.
-    pub fn applicable(&self, facts: &Facts) -> bool = all_met(.conditions.as_slice(), facts)
+    pub fn applicable(&self, facts: &Facts) -> bool = goap::all_met(.conditions.as_slice(), facts)
 
     /// What `facts` becomes once it has run.
     pub fn result(&self, facts: &Facts) -> Facts {
@@ -85,11 +85,11 @@ impl Goal {
     }
 
     /// Whether it is already so in `facts`.
-    pub fn reached(&self, facts: &Facts) -> bool = all_met(.wants.as_slice(), facts)
+    pub fn reached(&self, facts: &Facts) -> bool = goap::all_met(.wants.as_slice(), facts)
 
     /// Whether it is worth wanting in `facts`.
-    pub fn relevant(&self, facts: &Facts) -> bool = all_met(.when.as_slice(), facts)
+    pub fn relevant(&self, facts: &Facts) -> bool = goap::all_met(.when.as_slice(), facts)
 
     /// How many of its conditions aren't so yet.
-    pub fn unmet(&self, facts: &Facts) -> usize = unmet(.wants.as_slice(), facts)
+    pub fn unmet(&self, facts: &Facts) -> usize = goap::unmet(.wants.as_slice(), facts)
 }
